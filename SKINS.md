@@ -1,6 +1,6 @@
-# Drawing your own Clode
+# Drawing your own ClodeBot
 
-There are three ways to give Clode a face. Pick the one that matches how you
+There are three ways to give ClodeBot a face. Pick the one that matches how you
 like to work.
 
 ---
@@ -27,7 +27,7 @@ The shapes themselves are in `_desenhar_corpo` and `_desenhar_cara`. Good
 first edits: change the body from a circle to a rounded rectangle for a boxy
 robot, or delete the antenna lines and add two `create_arc` calls for horns.
 
-This is the character Clode ships with, and on purpose: it needs no
+This is the character ClodeBot ships with, and on purpose: it needs no
 dependencies, no image files, and it is the only route that is always safe
 to render as a true cutout over the desktop (see "Why the default character
 has no image files" below). It is also the only one where the character can
@@ -47,9 +47,9 @@ while chasing it before finding the actual cause.
 There's a second, rarer failure mode on some very outdated Tcl/Tk builds:
 just *requesting* window transparency at all can abort the whole process
 with a cryptic `macOS 15 (1507) or later required` error, regardless of
-what gets drawn afterwards. Clode tests for this safely on first launch, in
+what gets drawn afterwards. ClodeBot tests for this safely on first launch, in
 a disposable subprocess with a timeout, and caches the result. If the test
-fails, Clode falls back to drawing itself inside a small opaque rounded
+fails, ClodeBot falls back to drawing itself inside a small opaque rounded
 card instead of a true desktop cutout — visibly different, but it never
 crashes. You'll find this logic in `testar_transparencia()` and
 `_aplicar_visual()` in `buddy.py`, and the fallback card colours in
@@ -110,7 +110,7 @@ python3 buddy.py --list-skins
 python3 buddy.py --skin my-buddy
 ```
 
-Clode doesn't bundle any image skin itself, only the native character
+ClodeBot doesn't bundle any image skin itself, only the native character
 described above, for the reasons in "Why the default character has no image
 files". If you make one, it's just a folder under `~/.clode/skins/`, nothing
 to register anywhere else.
@@ -156,7 +156,7 @@ monitor should tell `waiting` from `working` without reading anything.
 Everything here actually happened while building one. Work through these in
 order — they're roughly the order you'll hit them.
 
-**Nothing shows up, no error, the app just runs.** Confirm Clode found the
+**Nothing shows up, no error, the app just runs.** Confirm ClodeBot found the
 skin at all before looking anywhere else:
 
 ```bash
@@ -176,7 +176,7 @@ the one required state and the whole skin falls back silently without it.
 Check the filenames in `skin.json` match exactly what's in the folder,
 including case.
 
-**You added the skin folder while Clode was already running, and it's not
+**You added the skin folder while ClodeBot was already running, and it's not
 in the menu.** Skins are only scanned once, at startup. Quit and relaunch
 `buddy.py` after adding or editing a skin folder.
 
@@ -227,7 +227,7 @@ Image.merge('RGBA', (r, g, b, a)).save('idle.png')
 ```
 
 **The character looks blurry or pixelated compared to the source art.**
-Pillow isn't installed for the Python running Clode, so scaling falls back
+Pillow isn't installed for the Python running ClodeBot, so scaling falls back
 to Tkinter's own whole-number-only resizing. Confirm:
 
 ```bash
@@ -237,7 +237,7 @@ python3 -c "import PIL; print(PIL.__version__)"
 If that fails, `pip install pillow` — using the *same* `python3` you use to
 run `buddy.py`. On a machine with more than one Python installed (common on
 macOS with both a system Python and one from python.org or Homebrew), it is
-easy to install Pillow for one and run Clode with another. Check which
+easy to install Pillow for one and run ClodeBot with another. Check which
 Python you're actually running with `which python3`, and use the full path
 to `pip install pillow` for that exact one if you're not sure.
 

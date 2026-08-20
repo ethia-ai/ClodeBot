@@ -1,23 +1,20 @@
-# Clode
+# ClodeBot
 
-A tiny desktop companion for Claude Code. Clode floats on top of your screen and
-tells you what Claude is doing while it works in the background, so you are not
-staring at a silent terminal wondering whether anything is still alive.
+A tiny desktop companion for Claude Code. ClodeBot floats on top of your screen
+and tells you what Claude is doing while it works in the background, so you are
+not staring at a silent terminal wondering whether anything is still alive.
 
 Think Clippy, but it actually knows something useful.
 
-```
-        ╭─────────────────────────────╮
-        │  Running a command (1m03s)  │
-        ╰──────────────╮╭─────────────╯
-                       ╰╯
-                     ( ◕ ◕ )
-                      \___/
-```
+![ClodeBot moving through its states](docs/demo.gif)
+
+The last state in that clip is the one worth having: the Claude Code session
+ended while a background task was still running, which kills the task. The
+interface can still look perfectly normal when that happens.
 
 ## What it shows
 
-![The seven states Clode can be in](docs/estados.png)
+![The seven states ClodeBot can be in](docs/estados.png)
 
 | State | When | What you see |
 |---|---|---|
@@ -44,20 +41,20 @@ just looking at.
 
 That "actual notification text" on Waiting is worth calling out: it's Claude
 Code's own message, shown exactly as it sent it, in whatever language that
-session was running in. Clode doesn't translate or rewrite it — a
-permission prompt in Portuguese stays in Portuguese, even if Clode itself
-is set to English. Every other state uses one of Clode's own phrases (see
+session was running in. ClodeBot doesn't translate or rewrite it — a
+permission prompt in Portuguese stays in Portuguese, even if ClodeBot itself
+is set to English. Every other state uses one of ClodeBot's own phrases (see
 [Languages](#languages)); Waiting is the one exception, because the actual
 question is more useful than a generic "waiting for you".
 
 ### Background tasks and lost sessions
 
 When Claude Code launches something with `&` and then closes the turn, it
-isn't finished — it just has nothing more to say for now. Clode shows that
+isn't finished — it just has nothing more to say for now. ClodeBot shows that
 as **Background** (blue, counting up) instead of a green "Done", so a
 long-running scrape doesn't look completed when it isn't.
 
-The honest limitation: **Clode cannot tell you when a background task
+The honest limitation: **ClodeBot cannot tell you when a background task
 finishes.** We tested this properly — the completion arrives inside Claude
 Code as an internal `task-notification` that never reaches the hook system
 at all, and doesn't appear in the session transcript either. No hook fires.
@@ -67,10 +64,10 @@ up and is alive), or the session ends.
 Two kinds of background work count here. The first is when Claude Code
 manages the task itself and gives it an id. The second is when the command
 detaches on its own with `nohup` or a trailing `&` — Claude Code considers
-that command finished the moment it returns, so Clode looks at the command
+that command finished the moment it returns, so ClodeBot looks at the command
 text to spot it (the text is inspected and discarded, never stored).
 
-Clode also rebuilds its state on startup by replaying the last two hours of
+ClodeBot also rebuilds its state on startup by replaying the last two hours of
 events, so quitting and reopening it mid-run picks up where it left off
 instead of showing an idle character while a scrape is still going.
 
@@ -80,7 +77,7 @@ character goes back to blue after answering rather than to green. It clears
 when the session dies, or when you pick **Mark background task as done**
 from the right click menu (which only appears while one is pending). That
 manual option exists because Claude Code never reports completion to the
-hooks, so nothing else can tell Clode the task is over.
+hooks, so nothing else can tell ClodeBot the task is over.
 
 Background never times out on its own, and never raises an alarm just
 because it's been quiet. A background task can legitimately run for hours,
@@ -89,17 +86,17 @@ alive — we tried alarming on that and it produced false positives. The
 alarm needs proof, not suspicion.
 
 That second case is **Lost**, and it's the one worth having. If the session
-dies while a turn is in flight or a background task is pending, Clode goes
+dies while a turn is in flight or a background task is pending, ClodeBot goes
 orange, stops moving, and forces the bubble open with a warning. This is a
 real failure mode — a dead session kills the processes it launched, and
 Claude Code's own interface can still look perfectly normal. That proof is `SessionEnd` arriving while work was still in flight.
 
 Note that `SessionEnd` carries `reason: "other"` whether you closed the
-window deliberately or it crashed, so Clode distinguishes them by what was
+window deliberately or it crashed, so ClodeBot distinguishes them by what was
 happening at the time: idle when it ends is normal and silent, busy when it
 ends is an alarm.
 
-After a handful of finished turns, Clode starts guessing how much longer the
+After a handful of finished turns, ClodeBot starts guessing how much longer the
 current one has left, based on the median of your own past turns on this machine.
 It is a rough guess and it says so. Claude Code does not publish a real ETA, so
 nothing here can be better than a guess.
@@ -121,7 +118,7 @@ python3 install.py          # wires the hooks into ~/.claude/settings.json
 Restart any Claude Code session you already had open. Hooks are read at
 startup, so existing sessions will not report anything until you restart
 them. Once that's done, you don't need to run anything else — the next
-time Claude Code starts a session, Clode opens by itself. See
+time Claude Code starts a session, ClodeBot opens by itself. See
 [Starting and stopping](#starting-and-stopping) for the details.
 
 Want to try it first, without installing hooks or touching your settings:
@@ -164,14 +161,14 @@ hooks you already had in place.
 
 ## Starting and stopping
 
-**It starts itself.** Once installed, Clode opens automatically the next
+**It starts itself.** Once installed, ClodeBot opens automatically the next
 time Claude Code starts a session — no need to run `python3 buddy.py`
 yourself, or to remember to open it before you start working. The
-`SessionStart` hook checks whether a Clode is already running (through a
+`SessionStart` hook checks whether a ClodeBot is already running (through a
 small lock file at `~/.clode/buddy.pid`) and launches one in the
 background if not, using the exact same Python `install.py` was run with.
 If two Claude Code sessions start at nearly the same moment, only one
-Clode ends up running — the second one checks the same lock and quietly
+ClodeBot ends up running — the second one checks the same lock and quietly
 steps aside.
 
 **Pause it, without uninstalling anything.** Right click → `Turn off
@@ -190,12 +187,12 @@ auto-start preference changes.
 **Remove it completely.** Three things to undo, in this order:
 
 ```bash
-python3 install.py --remover          # removes only Clode's own hooks
+python3 install.py --remover          # removes only ClodeBot's own hooks
 rm -rf ~/.clode                       # position, language, all saved state
 rm -rf /path/to/your/ClodeBot-clone      # the code itself
 ```
 
-The first line only touches the hook entries Clode added to
+The first line only touches the hook entries ClodeBot added to
 `~/.claude/settings.json` — anything else you have configured there is
 left alone (see [How it works](#how-it-works)). The second line deletes
 `events.jsonl`, `config.json`, and the lock file — all of it stays on your
@@ -225,7 +222,7 @@ everywhere else, including right up to the edge of that bubble.
 ## Troubleshooting
 
 Everything below comes from actually hitting these on a real Mac while
-building Clode, not from guessing. If you're recording an install video,
+building ClodeBot, not from guessing. If you're recording an install video,
 these are the two things most likely to come up.
 
 ### The window never appears, or the terminal shows an abort with something like `macOS 15 (1507) or later required`
@@ -237,16 +234,16 @@ the system for full transparency, and on old Tcl/Tk that ask alone can
 abort the whole process — before anything is even drawn, whether it's a
 shape or an image.
 
-Clode tests for this itself on first launch, in a disposable subprocess
+ClodeBot tests for this itself on first launch, in a disposable subprocess
 with a timeout, and caches the result in `~/.clode/config.json`. If the
-test fails, Clode never makes that risky request at all — it draws itself
+test fails, ClodeBot never makes that risky request at all — it draws itself
 inside a small opaque rounded card instead. Visibly different (a soft
 dark card instead of a true desktop cutout), but it won't crash.
 
 If you still hit the abort on a clean install, it means the very first
 subprocess probe itself aborted before it could report back. Install
 Python from [python.org](https://www.python.org/downloads/) (not Homebrew,
-not the system one — those can carry the same old Tcl/Tk) and run Clode
+not the system one — those can carry the same old Tcl/Tk) and run ClodeBot
 with that Python specifically:
 
 ```bash
@@ -262,11 +259,11 @@ comes up if you build a custom PNG skin (see [SKINS.md](SKINS.md)) on a
 Mac with the same outdated Tcl/Tk. The opaque card handles this
 automatically for image skins, so "invisible" shouldn't happen; if it
 does, check `pip install pillow` is done for the same Python you're
-running Clode with.
+running ClodeBot with.
 
 ## The character
 
-Clode has one character, **ClodeBot**, drawn entirely in code — no image
+ClodeBot has one character, **ClodeBot**, drawn entirely in code — no image
 files, no dependencies beyond Tkinter itself.
 
 ```bash
@@ -307,7 +304,7 @@ that: **[SKINS.md](SKINS.md)**.
     space just empty, rather than shrinking the window
   * Mark background task as done — only appears while a background task
     is pending; clears it so the character can leave the blue state
-  * View another session — only shows once Clode has seen more than one
+  * View another session — only shows once ClodeBot has seen more than one
     session; cycles the pill below the character to that session's most
     recent snapshot for 10 seconds, marked with a small 👁 so it's clear
     you're looking at something other than the live session
@@ -363,10 +360,12 @@ prompts, nothing sent anywhere.
 |---|---|
 | `buddy.py` | the floating window, the character, the animation |
 | `buddy_core.py` | state machine, phrasing, log tailing (no GUI, easy to test) |
-| `hook.py` | called by Claude Code; appends one line per event, and launches Clode on `SessionStart` if it isn't already running |
+| `hook.py` | called by Claude Code; appends one line per event, and launches ClodeBot on `SessionStart` if it isn't already running |
 | `install.py` | merges and removes the hooks in `settings.json` |
 | `skins.py` | finds, validates and loads any custom image skins added |
 | `tools/gerar_legenda.py` | regenerates `docs/estados.png` by reading the colours straight out of `buddy.py` — run it after changing any state colour so the README image doesn't drift |
+| `tools/gerar_social.py` | regenerates `docs/social-preview.png`, the card GitHub shows when the repo link is shared (upload it under Settings → Social preview) |
+| `tools/gerar_gif.py` | regenerates `docs/demo.gif`, the animation at the top of this file |
 
 ## Making it yours
 
@@ -382,7 +381,7 @@ prompts, nothing sent anywhere.
 
 ## Known limits
 
-* One Clode window still shows only whatever Claude Code session sent the
+* One ClodeBot window still shows only whatever Claude Code session sent the
   most recent event — there's no live view of multiple sessions at once.
   Run two at the same time and the character, its state and its bubble
   jump between them as events interleave. "View another session" in the
@@ -393,7 +392,7 @@ prompts, nothing sent anywhere.
 * Linux window managers vary a lot on transparency. The window falls back to a
   dark rounded background where colour keying is not supported.
 * Some outdated macOS Tcl/Tk builds can't do true window transparency at
-  all (see [Troubleshooting](#troubleshooting)). Clode detects this and
+  all (see [Troubleshooting](#troubleshooting)). ClodeBot detects this and
   falls back to the same opaque card automatically.
 * The ETA is a median of your own past turns, nothing more. A long turn after a
   run of short ones will blow straight past it.
