@@ -109,6 +109,10 @@ Requires Python 3.8+ with Tkinter. No pip packages at all.
 * Ubuntu/Debian: `sudo apt install python3-tk`
 * Windows: reinstall Python and tick the `tcl/tk` option
 
+The hooks are wired into Claude Code itself, not into any particular editor
+— confirmed working with Claude Code inside VS Code and with the standalone
+Claude Code app.
+
 ```bash
 git clone https://github.com/ethia-ai/ClodeBot.git
 cd ClodeBot
