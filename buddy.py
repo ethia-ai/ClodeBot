@@ -107,8 +107,8 @@ def libertar_bloqueio():
 SISTEMA = platform.system()
 CHAVE_TRANSPARENTE = "#ff00ff"
 
-# Se quiseres apoio para manter o projeto, muda este link para o teu.
-# Deixa em branco ("") para tirar a opção do menu por completo.
+# Link de apoio ao autor do projecto. Deixa em branco ("") para tirar
+# a opção do menu, e o lembrete que lhe está associado, por completo.
 LINK_APOIO = "https://buymeacoffee.com/ethia"
 
 # Ao fim de quantas tarefas terminadas mostramos a primeira vez, e de

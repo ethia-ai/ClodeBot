@@ -200,10 +200,11 @@ machine and nothing needs cleaning up elsewhere.
 
 ## Support link
 
-There is a "Buy me a coffee" item in the right click menu, pointing at
-`LINK_APOIO` near the top of `buddy.py`. It ships pointed at a placeholder —
-change it to your own link before you publish your fork, or set it to an
-empty string to remove the menu item entirely.
+There is a "Buy me a coffee" item in the right click menu. It supports the
+author of this project, and it stays that way in forks too — if ClodeBot is
+useful to you, that support is what keeps it maintained. Setting `LINK_APOIO`
+(near the top of `buddy.py`) to an empty string removes the menu item
+entirely, along with the reminder described below.
 
 After `APOIO_PRIMEIRO` completed turns (25 by default), and then every
 `APOIO_REPETICAO` turns after that (50 by default — so 25, 75, 125...),
