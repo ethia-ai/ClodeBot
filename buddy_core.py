@@ -562,8 +562,24 @@ class BuddyState:
         self.sessoes = {}  # session_id -> {"label", "state", "projeto"}
         self.sessao_actual = None
         self.nome_sessao = None  # etiqueta da sessao mais recente a falar
-        self.background_pendente = False  # lancou algo em segundo plano neste turno?
+        # Tarefas em segundo plano pendentes. Duas categorias, porque so
+        # uma delas da para confirmar quando acaba:
+        #   background_ids: ids que o Claude Code gere e nos avisa (via
+        #     <task-notification>) quando terminam — confirmado com dados
+        #     reais, ver encaixar() abaixo.
+        #   background_sem_id: True se houver algo lancado com nohup/&
+        #     que o Claude Code nunca sabe que existe, logo nunca nos
+        #     avisa — so sai daqui pela sessao morrer ou por confirmares
+        #     a mao (ver limpar_background).
+        self.background_ids = set()
+        self.background_sem_id = False
         self.background_desde = None
+
+    @property
+    def background_pendente(self):
+        """True se houver alguma tarefa em segundo plano ainda por
+        confirmar como terminada, de qualquer uma das duas categorias."""
+        return bool(self.background_ids) or self.background_sem_id
 
     # ------------------------------------------------------------------
     def encaixar(self, evento, now=None):
@@ -593,6 +609,17 @@ class BuddyState:
             # correr?") nao faz a tarefa deixar de existir — limpa-la aqui
             # fazia o boneco ficar verde e depois cinzento a meio de um
             # scraper de uma hora. So a morte da sessao a limpa.
+
+            notif = evento.get("tarefa_notificacao")
+            if notif and notif.get("id") in self.background_ids:
+                # Confirmado com dados reais: o Claude Code avisa da
+                # conclusao de uma tarefa que ele proprio geriu, injectando
+                # esta notificacao como se fosse um pedido novo. Aqui SIM
+                # ha prova real de fim, seja qual for a palavra em
+                # "estado" (completed, failed, o que for) — a tarefa com
+                # este id deixou de estar pendente.
+                self.background_ids.discard(notif["id"])
+
             prompt = evento.get("prompt")
             if sessao and prompt:
                 info = self.sessoes.setdefault(sessao, {"label": None, "state": self.state, "projeto": self.projeto})
@@ -619,7 +646,11 @@ class BuddyState:
             self.tool_desde = None
             if evento.get("background"):
                 # o Bash lancou algo que fica a correr para alem deste turno
-                self.background_pendente = True
+                id_tarefa = evento.get("background_id")
+                if id_tarefa:
+                    self.background_ids.add(id_tarefa)
+                else:
+                    self.background_sem_id = True
 
         elif nome == "Notification":
             self.state = WAITING
@@ -627,7 +658,18 @@ class BuddyState:
 
         elif nome in ("Stop", "SubagentStop"):
             if nome == "Stop":
-                if self.tarefa_desde is not None:
+                if self.background_desde is not None and not self.background_pendente:
+                    # Este Stop fecha um episodio de segundo plano que
+                    # acabou de ser confirmado (a notificacao chegou neste
+                    # mesmo turno). A duracao que interessa e a do episodio
+                    # inteiro, nao so deste ultimo turno curto — senao
+                    # dizia "Levou 3s" para algo que correu 30 minutos.
+                    self.duracao_ultima_tarefa = ts - self.background_desde
+                    self.background_desde = None
+                    if self.duracao_ultima_tarefa > 3:
+                        self.historico_tarefas.append(self.duracao_ultima_tarefa)
+                        self.historico_tarefas = self.historico_tarefas[-30:]
+                elif self.tarefa_desde is not None:
                     self.duracao_ultima_tarefa = ts - self.tarefa_desde
                     if self.duracao_ultima_tarefa > 3:
                         self.historico_tarefas.append(self.duracao_ultima_tarefa)
@@ -658,7 +700,8 @@ class BuddyState:
                 self.state = IDLE
             self.tool = None
             self.tarefa_desde = None
-            self.background_pendente = False
+            self.background_ids.clear()
+            self.background_sem_id = False
 
         if sessao:
             # guarda o retrato mais recente desta sessao (estado + pasta),
@@ -677,12 +720,14 @@ class BuddyState:
     def limpar_background(self):
         """Marca a tarefa de segundo plano como terminada, a mao.
 
-        E preciso porque o Claude Code nunca nos diz que uma tarefa
-        acabou (confirmado em testes: a notificacao de conclusao nao passa
-        pelos hooks). Sem isto, o unico modo de sair do azul seria a
-        sessao morrer, o que deixaria o boneco azul para sempre depois de
-        um scraper terminar bem."""
-        self.background_pendente = False
+        Continua a ser preciso para o caso "sem id" (nohup/&): o Claude
+        Code nunca sabe que essa tarefa existe, logo nunca manda a
+        notificacao de conclusao para ela. Para tarefas que ELE gere (com
+        id), a conclusao normalmente chega sozinha — ver encaixar() — mas
+        este botao continua disponivel como escape manual em qualquer
+        caso, por exemplo se a notificacao se perder por alguma razao."""
+        self.background_ids.clear()
+        self.background_sem_id = False
         self.background_desde = None
         if self.state == BACKGROUND:
             self.state = IDLE

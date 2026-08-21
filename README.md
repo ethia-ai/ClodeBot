@@ -54,30 +54,30 @@ isn't finished — it just has nothing more to say for now. ClodeBot shows that
 as **Background** (blue, counting up) instead of a green "Done", so a
 long-running scrape doesn't look completed when it isn't.
 
-The honest limitation: **ClodeBot cannot tell you when a background task
-finishes.** We tested this properly — the completion arrives inside Claude
-Code as an internal `task-notification` that never reaches the hook system
-at all, and doesn't appear in the session transcript either. No hook fires.
-So Background ends one of two ways: any new event arrives (the session woke
-up and is alive), or the session ends.
-
-Two kinds of background work count here. The first is when Claude Code
-manages the task itself and gives it an id. The second is when the command
-detaches on its own with `nohup` or a trailing `&` — Claude Code considers
-that command finished the moment it returns, so ClodeBot looks at the command
-text to spot it (the text is inspected and discarded, never stored).
+Two kinds of background work count here, and only one of them is confirmable.
+The first is when Claude Code manages the task itself and gives it an id —
+when that task finishes, Claude Code injects a synthetic `<task-notification>`
+message containing that same id, and ClodeBot watches for it to clear the
+pending state and let the character go back to green. Confirmed with real
+captured data, not assumed — only the id and status are read out of it, never
+the `<summary>` field, which can contain the original command text. The
+second kind is when the command detaches on its own with `nohup` or a
+trailing `&` — Claude Code has no idea that task exists at all, so it can
+never send a notification for it; ClodeBot only knows it started, never when
+it ends (see the manual option below).
 
 ClodeBot also rebuilds its state on startup by replaying the last two hours of
 events, so quitting and reopening it mid-run picks up where it left off
 instead of showing an idle character while a scrape is still going.
 
-Once a background task is pending, talking to Claude Code doesn't clear it
-— asking "is it still running?" doesn't make the task stop existing, so the
-character goes back to blue after answering rather than to green. It clears
-when the session dies, or when you pick **Mark background task as done**
-from the right click menu (which only appears while one is pending). That
-manual option exists because Claude Code never reports completion to the
-hooks, so nothing else can tell ClodeBot the task is over.
+Once a background task is pending, talking to Claude Code doesn't clear it on
+its own — asking "is it still running?" doesn't make the task stop existing,
+so the character goes back to blue after answering rather than to green,
+unless that same exchange happened to carry a completion notification for it.
+Untracked (`nohup`/`&`) tasks only clear when the session dies, or when you
+pick **Mark background task as done** from the right click menu (which only
+appears while one is pending) — that manual option exists specifically for
+the case Claude Code has no way to report on.
 
 Background never times out on its own, and never raises an alarm just
 because it's been quiet. A background task can legitimately run for hours,
@@ -352,7 +352,11 @@ Nothing leaves your machine. The event log holds event names, tool names, the
 current folder name and the first 8 characters of the session id. For Bash
 commands it also inspects the command text just long enough to tell whether
 it launched something in the background, then throws it away — only a
-true/false ever reaches disk. It also
+true/false ever reaches disk. When a background task Claude Code manages
+itself finishes, it reports back through a synthetic prompt; ClodeBot reads
+only the task's id and status word out of that (`completed`, `failed`, …) and
+discards the rest, since the full message can contain the original command
+text. It also
 holds the first ~80 characters of your first prompt in each session,
 truncated further to 40 for display — just enough to tell two sessions
 apart in the project pill below the character (see

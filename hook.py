@@ -14,6 +14,7 @@ Regras de ouro:
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -141,11 +142,31 @@ def main():
         evento["msg"] = msg[:200]
 
     # no UserPromptSubmit, o Claude Code manda o texto pedido em "prompt".
-    # Guardamos só um bocadinho, para dar nome a esta sessão no balao do
-    # projecto; nunca o pedido inteiro.
+    # Duas coisas podem vir aqui: um pedido a serio, que guardamos so um
+    # bocadinho para dar nome a sessao no balao do projecto; ou uma
+    # notificacao sintetica de que uma tarefa em segundo plano terminou
+    # (ver abaixo). Nunca as duas ao mesmo tempo, senao o balao mostrava
+    # o XML da notificacao como se fosse o teu pedido.
     if nome == "UserPromptSubmit":
         prompt = dados.get("prompt")
-        if isinstance(prompt, str) and prompt.strip():
+        if isinstance(prompt, str) and prompt.strip().startswith("<task-notification>"):
+            # O Claude Code avisa que uma tarefa em segundo plano
+            # terminou injectando esta mensagem sintetica:
+            #   <task-notification>
+            #   <task-id>...</task-id>
+            #   <status>completed</status>
+            #   <summary>...</summary>
+            #   </task-notification>
+            # Confirmado com dados reais. So extraimos o id e o estado;
+            # o <summary> nunca e guardado, pode conter o comando original.
+            m_id = re.search(r"<task-id>([^<]+)</task-id>", prompt)
+            m_estado = re.search(r"<status>([^<]+)</status>", prompt)
+            if m_id and m_estado:
+                evento["tarefa_notificacao"] = {
+                    "id": m_id.group(1).strip(),
+                    "estado": m_estado.group(1).strip(),
+                }
+        elif isinstance(prompt, str) and prompt.strip():
             evento["prompt"] = prompt.strip()[:80]
 
     # Quando o Bash lanca algo em segundo plano, a resposta traz um campo
@@ -156,6 +177,10 @@ def main():
         resposta = dados.get("tool_response")
         if isinstance(resposta, dict) and resposta.get("backgroundTaskId"):
             evento["background"] = True
+            # guardamos o id em si (uma string curta e opaca, tipo
+            # "b87z7f7ll", nada sensivel) para depois conseguirmos
+            # cruzar com a notificacao de conclusao, que traz o mesmo id
+            evento["background_id"] = str(resposta["backgroundTaskId"])
         elif dados.get("tool_name") == "Bash":
             # Ha um segundo tipo de segundo plano que o Claude Code NAO
             # acompanha: quando o proprio comando se destaca com nohup ou
