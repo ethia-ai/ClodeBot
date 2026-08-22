@@ -534,6 +534,20 @@ IDIOMAS = {
 }
 
 
+# Ao fim de quanto tempo, sem UM UNICO sinal, deixamos de AFIRMAR que
+# uma tarefa em segundo plano esta viva.
+#
+# Isto nao e o alarme por silencio que ja testamos e removemos: aquele
+# GRITAVA a partir de uma suspeita, e enganava-se. Este apenas se cala.
+# Passado este tempo o boneco deixa de dizer "ainda a correr", porque
+# deixou de ter base para o afirmar, e volta ao estado normal. A
+# pendencia em si nao desaparece: continua a contar para o alarme de
+# SessionEnd e continua a poder ser fechada pelo menu.
+#
+# Ajusta se costumas correr tarefas muito longas em silencio.
+BACKGROUND_SILENCIO_MAX = 60 * 60
+
+
 def formatar_duracao(segundos):
     """12 -> '12s', 95 -> '1m35s', 3700 -> '1h01m40s'."""
     segundos = int(max(0, segundos))
@@ -571,8 +585,11 @@ class BuddyState:
         #     que o Claude Code nunca sabe que existe, logo nunca nos
         #     avisa — so sai daqui pela sessao morrer ou por confirmares
         #     a mao (ver limpar_background).
-        self.background_ids = set()
+        # id -> instante em que a vimos arrancar. Era um set; passou a
+        # dicionario para sabermos ha quanto tempo cada uma esta calada.
+        self.background_ids = {}
         self.background_sem_id = False
+        self.background_sem_id_desde = None
         self.background_desde = None
 
     @property
@@ -580,6 +597,29 @@ class BuddyState:
         """True se houver alguma tarefa em segundo plano ainda por
         confirmar como terminada, de qualquer uma das duas categorias."""
         return bool(self.background_ids) or self.background_sem_id
+
+    def background_calado(self, now=None):
+        """True se ha pendencias mas nenhuma delas deu sinal de vida ha
+        mais do que BACKGROUND_SILENCIO_MAX.
+
+        Existe porque a limpeza por id (ver encaixar) so funciona para
+        tarefas que ACABAM BEM: essas o Claude Code anuncia. Uma tarefa
+        que falha, e morta, ou expira pode nunca ser anunciada, ou ser
+        anunciada com outro id — e o id original ficava preso para
+        sempre, deixando o boneco azul e a contar indefinidamente,
+        mesmo por cima de turnos novos que correram bem."""
+        now = now if now is not None else time.time()
+        marcos = list(self.background_ids.values())
+        if self.background_sem_id and self.background_sem_id_desde is not None:
+            marcos.append(self.background_sem_id_desde)
+        if not marcos:
+            return False
+        return (now - max(marcos)) > BACKGROUND_SILENCIO_MAX
+
+    def background_visivel(self, now=None):
+        """True se devemos mesmo mostrar o estado BACKGROUND: ha algo
+        pendente E ainda temos base para dizer que esta a correr."""
+        return self.background_pendente and not self.background_calado(now)
 
     # ------------------------------------------------------------------
     def encaixar(self, evento, now=None):
@@ -611,6 +651,17 @@ class BuddyState:
             # scraper de uma hora. So a morte da sessao a limpa.
 
             notif = evento.get("tarefa_notificacao")
+            if notif and notif.get("id") and notif["id"] not in self.background_ids:
+                # Chegou o anuncio de uma tarefa que nao estavamos a
+                # seguir. Isso e prova de que o Claude Code ESTA a
+                # anunciar tarefas nesta sessao — logo, as nossas
+                # pendencias mais antigas que esta, e que continuam sem
+                # anuncio, muito provavelmente ja nao existem. Deixamos
+                # de as seguir em vez de as arrastar para sempre.
+                corte = ts - 1
+                self.background_ids = {
+                    k: v for k, v in self.background_ids.items() if v > corte
+                }
             if notif and notif.get("id") in self.background_ids:
                 # Confirmado com dados reais: o Claude Code avisa da
                 # conclusao de uma tarefa que ele proprio geriu, injectando
@@ -618,7 +669,7 @@ class BuddyState:
                 # ha prova real de fim, seja qual for a palavra em
                 # "estado" (completed, failed, o que for) — a tarefa com
                 # este id deixou de estar pendente.
-                self.background_ids.discard(notif["id"])
+                self.background_ids.pop(notif["id"], None)
 
             prompt = evento.get("prompt")
             if sessao and prompt:
@@ -648,9 +699,10 @@ class BuddyState:
                 # o Bash lancou algo que fica a correr para alem deste turno
                 id_tarefa = evento.get("background_id")
                 if id_tarefa:
-                    self.background_ids.add(id_tarefa)
+                    self.background_ids[id_tarefa] = ts
                 else:
                     self.background_sem_id = True
+                    self.background_sem_id_desde = ts
 
         elif nome == "Notification":
             self.state = WAITING
@@ -674,9 +726,13 @@ class BuddyState:
                     if self.duracao_ultima_tarefa > 3:
                         self.historico_tarefas.append(self.duracao_ultima_tarefa)
                         self.historico_tarefas = self.historico_tarefas[-30:]
-                if self.background_pendente:
+                if self.background_visivel(ts):
                     # o turno fechou mas ficou algo a correr la atras: nao
-                    # e "terminado", e "a decorrer sem visibilidade"
+                    # e "terminado", e "a decorrer sem visibilidade".
+                    # Se a pendencia ja esta calada ha demasiado tempo,
+                    # cai no ramo de baixo: o turno que acabou de correr
+                    # bem tem direito a mostrar-se, em vez de ficar
+                    # mascarado por um azul que ja nao quer dizer nada.
                     self.state = BACKGROUND
                     if self.background_desde is None:
                         # o contador conta desde que a tarefa arrancou, nao
@@ -702,6 +758,7 @@ class BuddyState:
             self.tarefa_desde = None
             self.background_ids.clear()
             self.background_sem_id = False
+            self.background_sem_id_desde = None
 
         if sessao:
             # guarda o retrato mais recente desta sessao (estado + pasta),
@@ -728,6 +785,7 @@ class BuddyState:
         caso, por exemplo se a notificacao se perder por alguma razao."""
         self.background_ids.clear()
         self.background_sem_id = False
+        self.background_sem_id_desde = None
         self.background_desde = None
         if self.state == BACKGROUND:
             self.state = IDLE
@@ -735,15 +793,19 @@ class BuddyState:
 
     def tick(self, now=None):
         """Transições que dependem só do tempo (ex: DONE volta a IDLE).
-        BACKGROUND nunca expira sozinho nem alarma por tempo: uma tarefa
-        em segundo plano pode demorar o que quiser, e ficar em silencio
-        durante esse tempo e perfeitamente normal. Testamos a hipotese de
-        alarmar quando o ScheduleWakeup falhava a hora prometida e deu
-        falsos positivos — o Claude Code atrasa-se e continua vivo. O
-        alarme so dispara com PROVA de morte (SessionEnd), nao com
-        suspeita por silencio."""
+
+        BACKGROUND continua a NAO alarmar por tempo. Testamos alarmar
+        quando o ScheduleWakeup falhava a hora prometida e deu falsos
+        positivos — o Claude Code atrasa-se e continua vivo. O alarme so
+        dispara com PROVA de morte (SessionEnd), nunca com suspeita.
+
+        O que mudou e outra coisa: passado muito tempo sem qualquer
+        sinal, o boneco deixa de AFIRMAR que a tarefa esta a correr.
+        Calar-se sem base e barato; gritar sem base nao era."""
         now = now if now is not None else time.time()
         if self.state == DONE and now - self.ultimo_evento > 20:
+            self.state = IDLE
+        if self.state == BACKGROUND and self.background_calado(now):
             self.state = IDLE
         return self.state
 

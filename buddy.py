@@ -152,6 +152,11 @@ CLASSIC_CORPO = "#f2f1ec"
 CLASSIC_CONTORNO = "#2b2a27"
 CLASSIC_ECRA = "#1c2430"
 CLASSIC_BRACO = CLASSIC_CORPO  # brancos, iguais ao corpo, sem o bug antigo do braço pontilhado
+# Espessura do contorno escuro dos bracos, de cada lado. O corpo tem
+# contorno de 2 via outline= do create_oval; os bracos sao linhas e nao
+# tem essa opcao, por isso o contorno e desenhado a mao (ver
+# _desenhar_corpo). 2 iguala a espessura do resto da silhueta.
+BRACO_CONTORNO = 2
 
 # Multiplicadores da velocidade a que o boneco flutua (sobe e desce).
 # 1.0 e a velocidade original; ajustavel no menu, gravado entre sessoes.
@@ -966,13 +971,26 @@ class Clode:
                       x + raio_luz, y - R - 14 + raio_luz,
                       fill=cor["corpo"], outline="")
 
-        # bracinhos, atras do corpo, cor da marca (sempre laranja, nao
-        # muda com o estado, ao contrario da cara)
+        # bracinhos, atras do corpo, brancos como o corpo.
+        #
+        # O create_line nao tem opcao "outline" como o create_oval, por
+        # isso o contorno preto e feito a mao: primeiro a linha escura,
+        # mais grossa, depois a clara por cima. A diferenca de largura e
+        # que faz de contorno. Sem isto os bracos sao branco-creme sem
+        # margem nenhuma e desaparecem por cima de uma janela branca —
+        # so se viam por sorte, contra fundos escuros.
+        #
+        # Os dois contornos sao desenhados primeiro e so depois os dois
+        # bracos, para que o contorno de um nunca fique por cima do
+        # branco do outro quando se cruzam na animacao.
         aceno = math.sin(agora * (5 if st == WORKING else 1.4)) * (10 if st == WORKING else 4)
-        c.create_line(x - R + 4, y + 10, x - R - 10, y + 10 - aceno,
-                      fill=CLASSIC_BRACO, width=9, capstyle="round")
-        c.create_line(x + R - 4, y + 10, x + R + 10, y + 10 + aceno,
-                      fill=CLASSIC_BRACO, width=9, capstyle="round")
+        esquerdo = (x - R + 4, y + 10, x - R - 10, y + 10 - aceno)
+        direito = (x + R - 4, y + 10, x + R + 10, y + 10 + aceno)
+        for pts in (esquerdo, direito):
+            c.create_line(*pts, fill=CLASSIC_CONTORNO,
+                          width=9 + BRACO_CONTORNO * 2, capstyle="round")
+        for pts in (esquerdo, direito):
+            c.create_line(*pts, fill=CLASSIC_BRACO, width=9, capstyle="round")
 
         # corpo, branco, como o ClodeBot
         c.create_oval(x - R, y - R, x + R, y + R,
