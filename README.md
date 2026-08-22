@@ -20,7 +20,7 @@ interface can still look perfectly normal when that happens.
 |---|---|---|
 | Idle | nothing running | grey, calm, quiet |
 | Thinking | you sent a prompt, no tool yet | violet, pulsing antenna |
-| Working | a tool is running | orange, arms moving, tool name and elapsed time |
+| Working | a tool is running | orange face, arms waving, tool name and elapsed time |
 | Waiting | Claude Code needs your input | red, and the actual notification text |
 | Done | the turn finished | green, plus how long the whole thing took |
 | Background | a turn ended but left something running (`&` in Bash) | blue — used by no other state, so it's unmistakable — with a live counter |
@@ -74,16 +74,37 @@ Once a background task is pending, talking to Claude Code doesn't clear it on
 its own — asking "is it still running?" doesn't make the task stop existing,
 so the character goes back to blue after answering rather than to green,
 unless that same exchange happened to carry a completion notification for it.
-Untracked (`nohup`/`&`) tasks only clear when the session dies, or when you
-pick **Mark background task as done** from the right click menu (which only
-appears while one is pending) — that manual option exists specifically for
-the case Claude Code has no way to report on.
+Untracked (`nohup`/`&`) tasks are never announced, so they clear when the
+session dies, when you pick **Mark background task as done** from the right
+click menu (which only appears while one is pending), or by the silence
+backstop described below — that manual option exists specifically for the
+case Claude Code has no way to report on.
 
-Background never times out on its own, and never raises an alarm just
-because it's been quiet. A background task can legitimately run for hours,
-and Claude Code can miss its own scheduled check-in and still be perfectly
-alive — we tried alarming on that and it produced false positives. The
-alarm needs proof, not suspicion.
+Background never raises an alarm just because it's been quiet. A background
+task can legitimately run for hours, and Claude Code can miss its own
+scheduled check-in and still be perfectly alive — we tried alarming on that
+and it produced false positives. The alarm needs proof, not suspicion.
+
+It does, however, eventually stop *claiming* the task is running. The id
+based clearing above only covers tasks that finish cleanly: a task that
+fails, is killed, or expires may never be announced at all, or be announced
+under a different id. Without a way out, that id stayed pending forever, and
+every later turn — including ones that ran perfectly — came back blue instead
+of green, with a counter climbing into the hours.
+
+Two things clear it now. First, if a completion notification arrives for a
+task ClodeBot wasn't tracking, that's proof Claude Code is announcing tasks in
+this session, so older pending ones that still have no announcement are
+dropped. This is what catches the common case, and it's immediate. Second,
+as a backstop, after `BACKGROUND_SILENCIO_MAX` (one hour by default, at the
+top of `buddy_core.py`) without a single signal, the character stops saying
+the task is running and returns to its normal state.
+
+Note the asymmetry, because it's the whole point: going quiet without proof
+is cheap, shouting without proof was not. The pending task itself is not
+forgotten when this happens — it still counts towards the `SessionEnd` alarm
+below, and can still be cleared from the menu. Raise the constant if you
+routinely run silent jobs longer than an hour.
 
 That second case is **Lost**, and it's the one worth having. If the session
 dies while a turn is in flight or a background task is pending, ClodeBot goes
@@ -407,6 +428,12 @@ prompts, nothing sent anywhere.
   run of short ones will blow straight past it.
 * Elapsed time for a backgrounded bash command tracks the tool call, not the
   process the tool launched.
+* ClodeBot has no way to check whether a background process is actually
+  alive. Claude Code's hook payload carries a task id, but no PID and no
+  output path, so liveness can only be inferred from announcements and
+  silence (see [Background tasks](#background-tasks-and-lost-sessions)). A
+  genuinely long, genuinely silent job will stop being shown after an hour
+  even though it's still running.
 
 ## License
 
