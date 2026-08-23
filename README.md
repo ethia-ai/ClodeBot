@@ -86,19 +86,21 @@ scheduled check-in and still be perfectly alive — we tried alarming on that
 and it produced false positives. The alarm needs proof, not suspicion.
 
 It does, however, eventually stop *claiming* the task is running. The id
-based clearing above only covers tasks that finish cleanly: a task that
-fails, is killed, or expires may never be announced at all, or be announced
-under a different id. Without a way out, that id stayed pending forever, and
-every later turn — including ones that ran perfectly — came back blue instead
-of green, with a counter climbing into the hours.
+based clearing above only covers tasks that finish cleanly. When a task
+completes normally the ids do line up — verified from a real hook payload:
+Bash returned `backgroundTaskId: bky2hrv15` and the notification that
+followed carried `<task-id>bky2hrv15</task-id>`, the same string. But a task
+that fails, is killed, or expires may never produce that notification at
+all. Without a way out, its id stayed pending forever, and every later turn —
+including ones that ran perfectly — came back blue instead of green, with a
+counter climbing into the hours.
 
 Two things clear it now. First, if a completion notification arrives for a
 task ClodeBot wasn't tracking, that's proof Claude Code is announcing tasks in
 this session, so older pending ones that still have no announcement are
-dropped. This is what catches the common case, and it's immediate. Second,
-as a backstop, after `BACKGROUND_SILENCIO_MAX` (one hour by default, at the
-top of `buddy_core.py`) without a single signal, the character stops saying
-the task is running and returns to its normal state.
+dropped. Second, as a backstop, after `BACKGROUND_SILENCIO_MAX` (one hour by
+default, at the top of `buddy_core.py`) without a single signal, the
+character stops saying the task is running and returns to its normal state.
 
 Note the asymmetry, because it's the whole point: going quiet without proof
 is cheap, shouting without proof was not. The pending task itself is not
@@ -429,11 +431,14 @@ prompts, nothing sent anywhere.
 * Elapsed time for a backgrounded bash command tracks the tool call, not the
   process the tool launched.
 * ClodeBot has no way to check whether a background process is actually
-  alive. Claude Code's hook payload carries a task id, but no PID and no
-  output path, so liveness can only be inferred from announcements and
-  silence (see [Background tasks](#background-tasks-and-lost-sessions)). A
-  genuinely long, genuinely silent job will stop being shown after an hour
-  even though it's still running.
+  alive. The `PostToolUse` payload for a backgrounded Bash call contains
+  only `stdout`, `stderr`, `interrupted`, `isImage`, `noOutputExpected` and
+  `backgroundTaskId` — no PID, and no path to the output file (the
+  `/private/tmp/...` path Claude Code prints on screen never reaches the
+  hook). So liveness can only be inferred from announcements and silence
+  (see [Background tasks](#background-tasks-and-lost-sessions)). A genuinely
+  long, genuinely silent job will stop being shown after an hour even though
+  it's still running.
 
 ## License
 
